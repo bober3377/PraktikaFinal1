@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Мониторинг скорости интернета</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
+        body { background: #f5f5f5; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { text-align: center; margin-bottom: 20px; }
+        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .card { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .card h3 { color: #666; font-size: 14px; margin-bottom: 5px; }
+        .card .value { font-size: 24px; font-weight: bold; color: #333; }
+        .card .info { font-size: 12px; color: #888; margin-top: 5px; }
+        .controls { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .btn { background: #007bff; color: white; border: none; padding: 10px 15px; border-radius: 5px; cursor: pointer; }
+        .btn:hover { background: #0056b3; }
+        .btn-success { background: #28a745; }
+        .btn-success:hover { background: #218838; }
+        .btn-warning { background: #ffc107; color: #000; }
+        .btn-warning:hover { background: #e0a800; }
+        .btn-info { background: #17a2b8; }
+        .btn-info:hover { background: #138496; }
+        .btn-export { background: #6f42c1; }
+        .btn-export:hover { background: #5a2d91; }
+        .chart-container { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; height: 300px; }
+        .info-container { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .tabs { display: flex; gap: 10px; margin-bottom: 15px; }
+        .tab { padding: 10px 15px; background: #ddd; border-radius: 5px; cursor: pointer; }
+        .tab.active { background: #007bff; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .loading { display: none; color: #007bff; }
+        .info-section { margin-bottom: 20px; }
+        .info-section h4 { margin-bottom: 10px; color: #333; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .info-item { margin: 8px 0; padding: 8px; background: #f8f9fa; border-radius: 5px; }
+        .info-item label { font-weight: bold; display: inline-block; width: 200px; }
+        .add-info-form { background: #f8f9fa; padding: 15px; border-radius: 5px; margin-top: 15px; }
+        .form-group { margin: 10px 0; }
+        .form-group label { display: inline-block; width: 150px; }
+        .form-group input, .form-group select { padding: 5px; width: 200px; }
+        .export-buttons { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌐 Мониторинг скорости интернета</h1>
+            <p>Демонстрационная версия с тестовыми данными</p>
+        </div>
+
+        <div class="controls">
+            <button class="btn btn-success" onclick="measureNow()" id="measure-btn">
+                ⚡ Измерить сейчас
+            </button>
+            <div class="loading" id="loading">🔄 Измеряем скорость...</div>
+            <button class="btn" onclick="loadStats()">📈 Статистика</button>
+            <button class="btn btn-info" onclick="showTab('system')">📋 System Information</button>
+            <button class="btn btn-export" onclick="showTab('export')">📥 Экспорт данных</button>
+        </div>
+
+        <div class="cards">
+            <div class="card">
+                <h3>Скорость загрузки</h3>
+                <div class="value" id="download">-- Мбит/с</div>
+                <div class="info" id="download-info">--</div>
+            </div>
+            <div class="card">
+                <h3>Скорость отдачи</h3>
+                <div class="value" id="upload">-- Мбит/с</div>
+                <div class="info" id="upload-info">--</div>
+            </div>
+            <div class="card">
+                <h3>Пинг</h3>
+                <div class="value" id="ping">-- мс</div>
+                <div class="info" id="ping-info">--</div>
+            </div>
+        </div>
+
+        <div class="tabs">
+            <div class="tab active" onclick="showTab('realtime')">📊 Текущие данные</div>
+            <div class="tab" onclick="showTab('export')">📥 Экспорт данных</div>
+            <div class="tab" onclick="showTab('system')">📋 System Information</div>
+        </div>
+
+        <div id="realtime" class="tab-content active">
+            <div class="chart-container">
+                <h3>Динамика скорости загрузки</h3>
+                <canvas id="speedChart"></canvas>
+                <div id="current-info">Нажмите "Измерить сейчас" для получения данных</div>
+            </div>
+        </div>
+
+        <div id="export" class="tab-content">
+            <div class="info-container">
+                <h3>📥 Экспорт данных</h3>
+                <p>Скачайте данные измерений в различных форматах:</p>
+                <div class="export-buttons">
+                    <button class="btn btn-export" onclick="exportData('excel')">
+                        📊 Excel
+                    </button>
+                    <button class="btn btn-export" onclick="exportData('word')">
+                        📝 Word
+                    </button>
+                    <button class="btn btn-export" onclick="exportData('pdf')">
+                        📄 PDF
+                    </button>
+                </div>
+                <div style="margin-top: 20px; padding: 15px; background: #f8f9fa; border-radius: 5px;">
+                    <h4>Информация об экспорте:</h4>
+                    <ul style="margin-top: 10px;">
+                        <li><strong>Excel</strong> - табличный формат для анализа данных</li>
+                        <li><strong>Word</strong> - структурированный отчет с таблицей</li>
+                        <li><strong>PDF</strong> - готовый к печати документ (на английском)</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div id="system" class="tab-content">
+            <div class="info-container">
+                <h3>📋 System Information</h3>
+                <div id="system-info-content">Загрузка системной информации...</div>
+
+                <div class="add-info-form">
+                    <h4>➕ Новая информация</h4>
+                    <div class="form-group">
+                        <label for="new-category">Категория:</label>
+                        <input type="text" id="new-category" placeholder="Введите категорию">
+                    </div>
+                    <div class="form-group">
+                        <label for="new-name">Название:</label>
+                        <input type="text" id="new-name" placeholder="Название параметра">
+                    </div>
+                    <div class="form-group">
+                        <label for="new-value">Значение:</label>
+                        <input type="text" id="new-value" placeholder="Значение">
+                    </div>
+                    <div class="form-group">
+                        <label for="new-data-type">Тип данных:</label>
+                        <select id="new-data-type">
+                            <option value="string">String</option>
+                            <option value="integer">Integer</option>
+                            <option value="boolean">Boolean</option>
+                            <option value="float">Float</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="new-description">Описание:</label>
+                        <input type="text" id="new-description" placeholder="Описание">
+                    </div>
+                    <button class="btn btn-success" onclick="addSystemInfo()">➕ Добавить</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let speedChart;
+
+        // Инициализация при загрузке
+        document.addEventListener('DOMContentLoaded', function() {
+            loadCurrentSpeed();
+            initCharts();
+            loadChartData();
+            setInterval(loadCurrentSpeed, 10000);
+            setInterval(loadChartData, 30000);
+        });
+
+        function initCharts() {
+            const ctx1 = document.getElementById('speedChart');
+            speedChart = new Chart(ctx1, {
+                type: 'line',
+                data: {
+                    labels: [],
+                    datasets: [{
+                        label: 'Скорость загрузки (Мбит/с)',
+                        data: [],
+                        borderColor: '#007bff',
+                        backgroundColor: 'rgba(0,123,255,0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        borderWidth: 2,
+                        pointBackgroundColor: '#007bff',
+                        pointBorderColor: '#ffffff',
+                        pointBorderWidth: 2,
+                        pointRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: false,
+                            min: 50,
+                            max: 150,
+                            title: {
+                                display: true,
+                                text: 'Мбит/с'
+                            },
+                            grid: {
+                                color: 'rgba(0,0,0,0.1)'
+                            }
+                        },
+                        x: {
+                            title: {
+                                display: true,
+                                text: 'Время'
+                            },
+                            grid: {
+                                color: 'rgba(0,0,0,0.1)'
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        }
+                    }
+                }
+            });
+        }
+
+        async function loadChartData() {
+            try {
+                const response = await fetch('/api/speed/chart');
+                const data = await response.json();
+
+                const labels = data.map(item => item.timestamp);
+                const download = data.map(item => item.download);
+
+                speedChart.data.labels = labels;
+                speedChart.data.datasets[0].data = download;
+                speedChart.update();
+
+            } catch (error) {
+                console.error('Ошибка загрузки данных графика:', error);
+            }
+        }
+
+        async function loadCurrentSpeed() {
+            try {
+                const response = await fetch('/api/speed/current');
+                const data = await response.json();
+
+                document.getElementById('download').textContent = data.download + ' Мбит/с';
+                document.getElementById('upload').textContent = data.upload + ' Мбит/с';
+                document.getElementById('ping').textContent = data.ping + ' мс';
+
+                document.getElementById('download-info').textContent = data.method;
+                document.getElementById('upload-info').textContent = data.server;
+                document.getElementById('ping-info').textContent = getPingQuality(data.ping);
+
+                if (data.download > 0) {
+                    document.getElementById('current-info').innerHTML =
+                        `<strong>Последнее измерение:</strong> ${new Date().toLocaleTimeString()}<br>
+                         <strong>Сервер:</strong> ${data.server}<br>
+                         <strong>Метод:</strong> ${data.method}`;
+                }
+
+            } catch (error) {
+                console.error('Ошибка загрузки данных:', error);
+            }
+        }
+
+        async function measureNow() {
+            const btn = document.getElementById('measure-btn');
+            const loading = document.getElementById('loading');
+
+            btn.disabled = true;
+            btn.style.display = 'none';
+            loading.style.display = 'inline-block';
+
+            try {
+                const response = await fetch('/api/measure/now');
+                const result = await response.json();
+
+                if (result.status === 'success') {
+                    alert(`✅ Измерение завершено!\nЗагрузка: ${result.data.download} Мбит/с\nОтдача: ${result.data.upload} Мбит/с\nПинг: ${result.data.ping} мс`);
+                    loadCurrentSpeed();
+                    loadChartData();
+                } else {
+                    alert('❌ Ошибка измерения: ' + result.message);
+                }
+            } catch (error) {
+                alert('❌ Ошибка измерения');
+            } finally {
+                btn.disabled = false;
+                btn.style.display = 'inline-block';
+                loading.style.display = 'none';
+            }
+        }
+
+        async function loadStats() {
+            try {
+                const response = await fetch('/api/stats');
+                const stats = await response.json();
+
+                alert(`📊 Статистика:\nСредняя загрузка: ${stats.avg_download} Мбит/с\nСредняя отдача: ${stats.avg_upload} Мбит/с\nСредний пинг: ${stats.avg_ping} мс\nВсего измерений: ${stats.total_measurements}`);
+            } catch (error) {
+                alert('❌ Ошибка загрузки статистики');
+            }
+        }
+
+        async function loadSystemInfo() {
+            try {
+                const response = await fetch('/api/system/information');
+                const systemInfo = await response.json();
+
+                let html = '';
+                for (const [category, items] of Object.entries(systemInfo)) {
+                    html += `<div class="info-section">`;
+                    html += `<h4>${category}</h4>`;
+
+                    for (const item of items) {
+                        html += `
+                        <div class="info-item">
+                            <label>${item.name}:</label>
+                            <input type="text" id="info-${category}-${item.name}" value="${item.value}"
+                                   style="margin-left: 10px; padding: 3px; width: 200px;">
+                            <button class="btn" style="margin-left: 10px; padding: 3px 8px;"
+                                    onclick="updateSystemInfo('${category}', '${item.name}')">
+                                💾
+                            </button>
+                            <div style="font-size: 12px; color: #666; margin-top: 2px;">
+                                ${item.description || ''} (${item.data_type})
+                            </div>
+                        </div>`;
+                    }
+                    html += `</div>`;
+                }
+
+                // Если нет информации, показываем сообщение
+                if (html === '') {
+                    html = '<p>Нет системной информации. Добавьте новую информацию с помощью формы ниже.</p>';
+                }
+
+                document.getElementById('system-info-content').innerHTML = html;
+            } catch (error) {
+                document.getElementById('system-info-content').innerHTML = '❌ Ошибка загрузки системной информации';
+            }
+        }
+
+        async function updateSystemInfo(category, name) {
+            const value = document.getElementById(`info-${category}-${name}`).value;
+
+            try {
+                const response = await fetch('/api/system/information/update', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        category: category,
+                        name: name,
+                        value: value
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.status === 'success') {
+                    alert('✅ Информация обновлена');
+                    loadSystemInfo();
+                } else {
+                    alert('❌ Ошибка: ' + result.message);
+                }
+            } catch (error) {
+                alert('❌ Ошибка обновления информации');
+            }
+        }
+
+        async function addSystemInfo() {
+            const category = document.getElementById('new-category').value;
+            const name = document.getElementById('new-name').value;
+            const value = document.getElementById('new-value').value;
+            const dataType = document.getElementById('new-data-type').value;
+            const description = document.getElementById('new-description').value;
+
+            if (!category || !name || !value) {
+                alert('❌ Пожалуйста, заполните все обязательные поля');
+                return;
+            }
+
+            try {
+                const response = await fetch('/api/system/information/add', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        category: category,
+                        name: name,
+                        value: value,
+                        data_type: dataType,
+                        description: description
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.status === 'success') {
+                    alert('✅ Информация добавлена');
+                    // Очищаем форму
+                    document.getElementById('new-category').value = '';
+                    document.getElementById('new-name').value = '';
+                    document.getElementById('new-value').value = '';
+                    document.getElementById('new-description').value = '';
+                    // Перезагружаем информацию
+                    loadSystemInfo();
+                } else {
+                    alert('❌ Ошибка: ' + result.message);
+                }
+            } catch (error) {
+                alert('❌ Ошибка добавления информации');
+            }
+        }
+
+        async function exportData(format) {
+            try {
+                const endpoints = {
+                    'excel': '/api/export/excel',
+                    'word': '/api/export/word',
+                    'pdf': '/api/export/pdf'
+                };
+
+                const response = await fetch(endpoints[format]);
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.message || 'Ошибка экспорта');
+                }
+
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+
+                // Устанавливаем имя файла в зависимости от формата
+                const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+                const extensions = {
+                    'excel': 'xlsx',
+                    'word': 'docx',
+                    'pdf': 'pdf'
+                };
+                a.download = `измерения_скорости_${timestamp}.${extensions[format]}`;
+
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                document.body.removeChild(a);
+
+                alert(`✅ Данные экспортированы в ${format.toUpperCase()}`);
+            } catch (error) {
+                console.error('Ошибка экспорта:', error);
+                alert(`❌ Ошибка экспорта в ${format.toUpperCase()}: ${error.message}`);
+            }
+        }
+
+        function showTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(tab => {
+                tab.classList.remove('active');
+            });
+            document.querySelectorAll('.tab').forEach(tab => {
+                tab.classList.remove('active');
+            });
+
+            document.getElementById(tabName).classList.add('active');
+            event.target.classList.add('active');
+
+            if (tabName === 'system') {
+                loadSystemInfo();
+            } else if (tabName === 'realtime') {
+                loadChartData();
+            }
+        }
+
+        function getPingQuality(ping) {
+            if (ping < 20) return 'Отличный';
+            if (ping < 50) return 'Хороший';
+            if (ping < 100) return 'Удовлетворительный';
+            return 'Плохой';
+        }
+    </script>
+</body>
+</html>
